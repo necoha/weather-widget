@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>台北 16日間天気予報</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', 'Hiragino Sans', sans-serif;
+    background: #1a1a2e;
+    color: #e0e0e0;
+    padding: 16px;
+  }
+  h1 {
+    font-size: 18px;
+    text-align: center;
+    margin-bottom: 4px;
+    color: #a8d8ff;
+  }
+  .subtitle {
+    text-align: center;
+    font-size: 11px;
+    color: #888;
+    margin-bottom: 12px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+    gap: 6px;
+  }
+  .day-card {
+    background: #16213e;
+    border-radius: 10px;
+    padding: 8px 4px;
+    text-align: center;
+    border: 1px solid #2a2a4a;
+    transition: transform 0.2s;
+  }
+  .day-card:hover { transform: translateY(-2px); border-color: #4a90d9; }
+  .day-card.today { border-color: #f0a500; background: #1a2940; }
+  .day-card.trip { border-color: #00c853; background: #1a2e1a; }
+  .date { font-size: 11px; color: #aaa; }
+  .dow { font-size: 10px; color: #888; margin-bottom: 4px; }
+  .dow.sat { color: #64b5f6; }
+  .dow.sun { color: #ef5350; }
+  .icon { font-size: 28px; margin: 4px 0; }
+  .temp-high { font-size: 16px; font-weight: bold; color: #ff8a65; }
+  .temp-low { font-size: 13px; color: #80cbc4; }
+  .precip { font-size: 10px; color: #90caf9; margin-top: 2px; }
+  .legend {
+    display: flex; justify-content: center; gap: 16px;
+    margin-top: 10px; font-size: 10px; color: #888;
+  }
+  .legend span { display: flex; align-items: center; gap: 4px; }
+  .legend .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .dot-today { background: #f0a500; }
+  .dot-trip { background: #00c853; }
+  .error { text-align: center; color: #ef5350; padding: 40px; }
+  .loading { text-align: center; color: #aaa; padding: 40px; }
+</style>
+</head>
+<body>
+<h1>🌤️ 台北 16日間天気予報</h1>
+<div class="subtitle" id="updateTime"></div>
+<div class="grid" id="forecast"></div>
+<div class="legend">
+  <span><span class="dot dot-today"></span> 今日</span>
+  <span><span class="dot dot-trip"></span> 旅行期間 (3/14〜3/18)</span>
+</div>
+
+<script>
+const WMO_ICONS = {
+  0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️',
+  45: '🌫️', 48: '🌫️',
+  51: '🌦️', 53: '🌧️', 55: '🌧️',
+  56: '🌨️', 57: '🌨️',
+  61: '🌦️', 63: '🌧️', 65: '🌧️',
+  66: '🌨️', 67: '🌨️',
+  71: '❄️', 73: '❄️', 75: '❄️', 77: '❄️',
+  80: '🌦️', 81: '🌧️', 82: '⛈️',
+  85: '🌨️', 86: '🌨️',
+  95: '⛈️', 96: '⛈️', 99: '⛈️'
+};
+const DOW_JA = ['日', '月', '火', '水', '木', '金', '土'];
+
+async function loadForecast() {
+  const el = document.getElementById('forecast');
+  el.innerHTML = '<div class="loading">読み込み中...</div>';
+  try {
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=25.0330&longitude=121.5654&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia/Taipei&forecast_days=16';
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('API error');
+    const data = await res.json();
+    const d = data.daily;
+    const today = new Date().toISOString().slice(0, 10);
+    
+    let html = '';
+    for (let i = 0; i < d.time.length; i++) {
+      const date = new Date(d.time[i] + 'T00:00:00+08:00');
+      const mm = date.getMonth() + 1;
+      const dd = date.getDate();
+      const dow = date.getDay();
+      const isToday = d.time[i] === today;
+      const isTrip = mm === 3 && dd >= 14 && dd <= 18;
+      const dowClass = dow === 0 ? 'sun' : dow === 6 ? 'sat' : '';
+      const cardClass = isToday ? 'today' : isTrip ? 'trip' : '';
+      const icon = WMO_ICONS[d.weathercode[i]] || '❓';
+      const precip = d.precipitation_probability_max[i];
+      
+      html += `<div class="day-card ${cardClass}">
+        <div class="date">${mm}/${dd}</div>
+        <div class="dow ${dowClass}">${DOW_JA[dow]}</div>
+        <div class="icon">${icon}</div>
+        <div class="temp-high">${Math.round(d.temperature_2m_max[i])}°</div>
+        <div class="temp-low">${Math.round(d.temperature_2m_min[i])}°</div>
+        ${precip != null ? `<div class="precip">☔${precip}%</div>` : ''}
+      </div>`;
+    }
+    el.innerHTML = html;
+    document.getElementById('updateTime').textContent = 
+      '最終更新: ' + new Date().toLocaleString('ja-JP', {timeZone: 'Asia/Tokyo'}) + ' (自動取得・Open-Meteo API)';
+  } catch (e) {
+    el.innerHTML = '<div class="error">天気データの取得に失敗しました。ネットワーク接続を確認してください。</div>';
+  }
+}
+loadForecast();
+</script>
+</body>
+</html>
